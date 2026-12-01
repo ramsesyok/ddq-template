@@ -1,0 +1,106 @@
+# 配布候補と通常の CI を照合し、指定された版を手動で公開する。
+name: release-publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 配布する版（例 4.0.0-beta2）
+        required: true
+        type: string
+      run_id:
+        description: 成功した release-candidate の実行 ID
+        required: true
+        type: string
+      notes:
+        description: リリースノート（Markdown）
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      RUN_ID: ${{ inputs.run_id }}
+      RELEASE_NOTES: ${{ inputs.notes }}
+    steps:
+      - name: CI と配布物を照合して公開する
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ || ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "版番号または実行 ID が無効です" >&2
+            exit 1
+          fi
+
+          endpoint="repos/$GH_REPO"
+          run=$(gh api "$endpoint/actions/runs/$RUN_ID")
+          commit=$(jq -er --arg repo "$GH_REPO" '
+            select(.path == ".github/workflows/release-candidate.yml"
+              and .head_repository.full_name == $repo and .head_branch == "main"
+              and (.event == "push" or .event == "workflow_dispatch")
+              and .status == "completed" and .conclusion == "success")
+            | .head_sha' <<< "$run")
+          source_version=$(gh api "$endpoint/contents/template/VERSION?ref=$commit" \
+            --jq .content | base64 -d | tr -d '\r')
+          if [[ "$source_version" != "$VERSION" ]]; then
+            echo "配布候補のコミットに記録された版は $source_version です" >&2
+            exit 1
+          fi
+
+          for workflow in ci.yml extension.yml; do
+            passed=$(gh api --method GET "$endpoint/actions/workflows/$workflow/runs" \
+              -f branch=main -f head_sha="$commit" -f status=success \
+              --jq '.workflow_runs | any(.event == "push" or .event == "workflow_dispatch")')
+            if [[ "$passed" != true ]]; then
+              echo "$workflow がコミット $commit で成功していません" >&2
+              exit 1
+            fi
+          done
+
+          assets=$(mktemp -d)
+          cd "$assets"
+          gh run download "$RUN_ID" --name "release-$VERSION" --dir "$assets"
+          asset_commit=$(sed -n 's/^commit: *//p' versions.txt | tr -d '\r')
+          if [[ "$asset_commit" != "$commit" ]]; then
+            echo "配布物のコミットが実行のコミットと一致しません" >&2
+            exit 1
+          fi
+          zip="quarto-template-$VERSION.zip"
+          vsix="ddq-template-win32-x64-$VERSION.vsix"
+          diff -u <(printf '%s\n' "$zip" "$vsix" | LC_ALL=C sort) \
+            <(cut -d ' ' -f 3- SHA256SUMS.txt | tr -d '\r' | LC_ALL=C sort)
+          sha256sum --check --strict SHA256SUMS.txt
+
+          tag="v$VERSION"
+          refs=$(git ls-remote --tags "$GITHUB_SERVER_URL/$GH_REPO.git" "refs/tags/$tag" "refs/tags/$tag^{}")
+          tagged=$(tail -n 1 <<< "$refs" | cut -f 1)
+          if [[ -n "$tagged" && "$tagged" != "$commit" ]]; then
+            echo "$tag は別のコミットを指しています" >&2
+            exit 1
+          fi
+
+          args=()
+          if [[ "$VERSION" == *-* ]]; then args+=(--prerelease); fi
+          printf '%s\n' "$RELEASE_NOTES" > notes.md
+          gh release create "$tag" "$zip" "$vsix" --target "$commit" \
+            "${args[@]}" --title "$tag" --notes-file notes.md
+
+          gh api "$endpoint/releases/tags/$tag" \
+            --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"' \
+            | LC_ALL=C sort > published.txt
+          diff -u <(tr -d '\r' < SHA256SUMS.txt | LC_ALL=C sort) published.txt

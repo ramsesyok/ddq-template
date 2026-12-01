@@ -121,6 +121,23 @@ python cli/tools/third_party.py
 外部の Action はコミットの SHA で固定してある（上げる手順は `release-candidate.yml` の冒頭）。
 
 まず `gh run list --workflow release-candidate --branch main` で、main の、すべてのジョブが通った実行を選ぶ。
+
+### GitHub Actions で公開する
+
+同じコミットの `ci` と `extension` が成功したら、`main` で公開用の `release-publish` を手動実行する。
+Actions の実行画面で版・配布候補の実行 ID・リリースノートを入力するか、保守者の端末で実行 ID を `RUN` に設定して起動する。
+
+```bash
+gh workflow run release-publish.yml --ref main \
+  -f version=4.0.0-beta2 -f run_id="$RUN" -F notes=@release-notes.md
+```
+
+公開用ジョブが実行元・版・通常の CI・ZIP と VSIX の SHA-256 を照合する。
+GitHub Actions がそのジョブに発行するトークンでタグとリリースを作成し、公開後の資産の SHA-256 も検査する。
+指定する版にハイフンがあればプレリリースになる。
+
+### 手元の GitHub CLI で公開する
+
 次の手順を `publish.sh` などに保存し、`VER`・`RUN`・`NOTES` を設定してから、リポジトリのルートで `bash publish.sh` を実行する。
 実行ごとに一時フォルダを作って候補を取得するため、手元の `release/` に同じ版の試作物があっても再実行できる。
 **どこかで失敗したら、そこで止まる**（`set -euo pipefail`。端末に貼り付けて流すと、止まったときに端末ごと閉じる）。
@@ -190,7 +207,7 @@ sort "$ASSETS/SHA256SUMS.txt" | diff - "$ASSETS/published.txt" || {
   公開するコマンドを分けない（分けると、片方の資産だけ上がった下書きを次のコマンドが公開しうる）。
 - 版に `-` が付く（`-pre1` など）ときはプレリリースにする（`--prerelease`）。
 - 公開した後に、資産の名前と SHA-256（GitHub が資産に付ける `digest`）が実行の一覧と同じかを確かめる。
-- CI は公開済みのリリースにもタグにも書き込まない。公開とタグは保守者が行う。
+- 配布候補のワークフローは読み取り専用である。公開は保守者が実行する。
 - 成果物は 90 日で消える。公開したリリースの資産が正の記録になる。
 
 - タグは `v<版>`（`template/VERSION` と揃える）。

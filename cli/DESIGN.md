@@ -453,8 +453,9 @@ ddq-release はカレントに `template/VERSION` と `docs/manual/_quarto.yml` 
 CI と同じ照合を流せる。
 
 **正式に配る一式は手元で作らず、CI の配布候補（§7.6 の `release-candidate.yml`）の成果物 `release-<版>` を使う。**
-保守者はそれをダウンロードして SHA-256 を照合し、下書きのリリースに載せてから公開する（タグは実行のコミットに付ける）。
-CI は公開済みのリリースにもタグにも書き込まない。手順の正は利用マニュアル 18 章（`docs/manual/`）。
+保守者は手動の `release-publish` ワークフロー、または手元の GitHub CLI で SHA-256 を照合して公開する。
+タグは配布候補を作ったコミットに付ける。配布候補のワークフローは読み取り専用である。
+公開手順は利用マニュアル 18 章（`docs/manual/`）を参照。
 
 ### 7.6 CI（GitHub Actions, windows-latest）
 
