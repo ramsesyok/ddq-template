@@ -6,7 +6,7 @@
 分割した表は @tbl-split である。別の章の IPO 図は @tbl-ipo、図は @fig-box、
 付録の表は @tbl-appendix を参照する。
 
-::: {.tbl caption="列幅を指定した表" label="tbl-basic" tbl-colwidths="[15,15,70]"}
+::: {.tbl caption="列幅を指定した表" label="tbl-basic" tbl-colwidths="[3,3,14]"}
 | 項目 | 型     | 説明       |
 |------|--------|------------|
 | 氏名 | 文字列 | 利用者の名 |
@@ -15,7 +15,7 @@
 
 ## 結合した表
 
-::: {.tbl caption="自動で結合する表" label="tbl-merge" merge-cols="all"}
+::: {.tbl caption="自動で結合する表" label="tbl-merge" tbl-colwidths="[18,32,50]" merge-cols="all"}
 | 大分類 | 中分類 | 小分類       |
 |--------|--------|--------------|
 | 受注   | 登録   | 入力チェック |
@@ -32,7 +32,7 @@
 | 3  | 出荷 | 指示 |
 :::
 
-::: {.tbl caption="手で結合したグリッド表" label="tbl-grid"}
+::: {.tbl caption="手で結合したグリッド表" label="tbl-grid" tbl-colwidths="[26,34,40]"}
 +--------+---------------------+
 | 項目   | 実績                |
 +        +----------+----------+
@@ -46,7 +46,7 @@
 
 ## 分割した表と採番しない表
 
-::: {.tbl caption="手で分割した表" label="tbl-split"}
+::: {.tbl caption="手で分割した表" label="tbl-split" tbl-colwidths="[2,8]"}
 | 属性 | 値   |
 |------|------|
 | 前半 | 1    |

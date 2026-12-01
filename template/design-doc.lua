@@ -51,7 +51,6 @@ local ASSETS = ROOT .. '/_extensions/ddq'
 local IS_TYPST = FORMAT == 'typst'
 local plantuml_server
 local custom_tables = {}
-local default_table_widths
 local crossref_options = {}
 
 -- SVG の実体は DIAG（絶対パス）に置くが、AST に載せるパスは章ファイルからの
@@ -617,17 +616,79 @@ local function parse_merge_cols(s)
   return cols
 end
 
--- A .tbl block supplies one Quarto-style width array for all its parts.
+-- .tbl の列幅は比率として扱い、全列で本文幅を使う。
 local function parse_widths(value, columns)
-  local ok, widths = pcall(quarto.json.decode, value)
+  local ok, widths = pcall(pandoc.json.decode, value)
   if not ok or type(widths) ~= 'table' or #widths ~= columns then return end
   local total = 0
-  for _, width in ipairs(widths) do
-    if type(width) ~= 'number' or width < 0 or width > 100 then return end
+  local has_auto = false
+  for i = 1, columns do
+    local width = widths[i]
+    if type(width) ~= 'number' or not (width >= 0 and width <= 100) then return end
     total = total + width
+    if width == 0 then has_auto = true end
   end
   if total == 0 then return end
+  -- 0 は Quarto と同じ自動幅。指定列の合計を 100% にすると自動幅の列に余白が残らない。
+  local divisor = has_auto and math.max(total, 100) or total
+  for i, width in ipairs(widths) do widths[i] = width / divisor end
   return widths
+end
+
+local function table_row_groups(tbl)
+  local groups = { tbl.head.rows }
+  for _, body in ipairs(tbl.bodies) do
+    groups[#groups + 1] = body.head
+    groups[#groups + 1] = body.body
+  end
+  groups[#groups + 1] = tbl.foot.rows
+  return groups
+end
+
+-- 幅の指定がない場合は全パートのセルから列幅を見積もる。
+local function auto_table_widths(parts, columns)
+  local widths = {}
+  for i = 1, columns do widths[i] = 4 end
+  for _, tbl in ipairs(parts) do
+    for _, rows in ipairs(table_row_groups(tbl)) do
+      for _, row in ipairs(rows) do
+        local span = 0
+        for _, cell in ipairs(row.cells) do span = span + cell.col_span end
+        -- 上の行から続く rowspan がある行では、セルの列位置を数えない。
+        if span == columns then
+          local col = 1
+          for _, cell in ipairs(row.cells) do
+            if cell.col_span == 1 then
+              local width = 0
+              for _, cp in utf8.codes(pandoc.utils.stringify(cell.contents)) do
+                width = width + (cp > 0x2E7F and 2 or 1)
+              end
+              widths[col] = math.max(widths[col], math.min(width, 40))
+            end
+            col = col + cell.col_span
+          end
+        end
+      end
+    end
+  end
+  local total = 0
+  for _, width in ipairs(widths) do total = total + width end
+  for i, width in ipairs(widths) do widths[i] = width / total end
+  return widths
+end
+
+local function apply_table_widths(tbl, widths, explicit)
+  for i, width in ipairs(widths) do
+    tbl.colspecs[i] = { tbl.colspecs[i][1], width > 0 and width or nil }
+  end
+  -- 自動幅には Quarto の文書全体の既定値を適用できるようにする。
+  if not explicit then return end
+  -- Quarto は結合セルのある表を処理しない。結合のない表では true を渡し、
+  -- ここで決めた明示幅が文書全体の既定値で上書きされるのを防ぐ。
+  for _, rows in ipairs(table_row_groups(tbl)) do
+    if not is_plain_grid(rows, #widths) then return end
+  end
+  tbl.attributes['tbl-colwidths'] = 'true'
 end
 
 -- cols: 結合対象列（1始まり・階層の左→右順）。nil なら全列 1..ncol（従来動作）。
@@ -845,36 +906,25 @@ function Div(el)
 
     local widths_attr = el.attributes['tbl-colwidths']
     local columns = #parts[1].colspecs
-    local same_columns = true
+    local same_columns = columns > 0
     for _, tbl in ipairs(parts) do
       if #tbl.colspecs ~= columns then same_columns = false end
     end
-    if widths_attr then
-      if same_columns and parse_widths(widths_attr, columns) then
-        for _, tbl in ipairs(parts) do
-          -- Quarto applies the per-table override over the project default.
-          tbl.attributes['tbl-colwidths'] = widths_attr
-        end
-      else
-        io.stderr:write('[design-doc] 警告: .tbl（' .. hint ..
-          '）の tbl-colwidths は列数分の有効な数値配列を指定してください。\n')
-      end
-    elseif M > 1 and same_columns and not default_table_widths and columns > 0 then
-      -- Keep a split table aligned across pages even when no width is
-      -- specified. Reuse the first part's grid widths if it has them.
-      local first = parts[1].colspecs
-      for _, tbl in ipairs(parts) do
-        for i = 1, columns do
-          tbl.colspecs[i] = { tbl.colspecs[i][1], first[i][2] or 1 / columns }
-        end
-      end
+    local explicit_widths = same_columns and widths_attr and parse_widths(widths_attr, columns) or nil
+    if widths_attr and not explicit_widths then
+      io.stderr:write('[design-doc] 警告: .tbl（' .. hint ..
+        '）の tbl-colwidths は列数分の有効な数値配列を指定してください。\n')
     end
+    local widths = explicit_widths or (same_columns and auto_table_widths(parts, columns))
 
     -- 各パートで指定された列を rowspan 結合する。
     if do_merge then
       for _, t in ipairs(parts) do
         for _, b in ipairs(t.bodies) do merge_body(b.body, mcols) end
       end
+    end
+    if widths then
+      for _, tbl in ipairs(parts) do apply_table_widths(tbl, widths, explicit_widths ~= nil) end
     end
 
     -- HTML のキャプション後ろに付く「（i／M）」。M==1 のときは付けない（通常の1枚表）。
@@ -1385,7 +1435,6 @@ end
 -- ============================================================
 local function prepare(doc)
   local ddq = doc.meta.ddq or {}
-  default_table_widths = doc.meta['tbl-colwidths'] ~= nil
   plantuml_server = ddq['plantuml-server'] and pandoc.utils.stringify(ddq['plantuml-server'])
   crossref_options = doc.meta.crossref or pandoc.MetaMap({})
   if IS_HTML then
