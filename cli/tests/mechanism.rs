@@ -489,6 +489,22 @@ fn html_and_pdf_match_the_golden() {
         docs.join("design-doc.pdf").is_file(),
         "design-doc.pdf がありません"
     );
+    let typst = fs::read_to_string(docs.join("index.typ")).unwrap();
+    for (caption, widths, parts) in [
+        ("列幅を指定した表", "(15%, 15%, 70%)", 1),
+        ("自動で結合する表", "(18%, 32%, 50%)", 1),
+        ("手で結合したグリッド表", "(26%, 34%, 40%)", 1),
+        ("手で分割した表", "(20%, 80%)", 2),
+        ("採番しない表", "(50%, 50%)", 1),
+    ] {
+        let prefix = format!("#_tbl-auto(cap: \"{caption}\",");
+        let expected = format!("  columns: {widths},");
+        let columns: Vec<_> = typst
+            .match_indices(&prefix)
+            .filter_map(|(start, _)| typst[start..].lines().nth(2))
+            .collect();
+        assert_eq!(columns, vec![expected.as_str(); parts], "{caption}");
+    }
     let pdf = pdf_digest(&docs);
 
     // 両方を見てから比べる（HTML が違っても PDF の差を一緒に出す）
