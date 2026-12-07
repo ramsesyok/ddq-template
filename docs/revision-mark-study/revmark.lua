@@ -1,24 +1,31 @@
 -- ============================================================
---  改訂記号（△）の試作: 変更箇所の検出と印の差し込み（docs/revision-mark-study.md §4.2）
+--  改訂マーク（△）の試作 第 2 版: 変更箇所の検出と印の差し込み
+--  （docs/revision-mark-study.md §4.2・§6・§7）
 --
---  **試作であり、テンプレートには組み込んでいない。** 検証に使った形のまま残す。
---  design-doc.lua の 1 段目（prepare）から次のように呼んで試した:
+--  **試作であり、テンプレートには組み込んでいない。**
+--  design-doc.lua の 1 段目（prepare）の先頭から次のように呼んで試した:
 --
 --    if os.getenv('DDQ_REV_DUMP') then dofile(<このファイル>).dump(doc.blocks, os.getenv('DDQ_REV_DUMP')) end
 --    if os.getenv('DDQ_REV_BASE') then doc = dofile(<このファイル>).mark(doc, os.getenv('DDQ_REV_BASE'), os.getenv('DDQ_REV_LOG')) end
 --
 --  dump: 基準版を Quarto に通したときの「葉ブロックの指紋列」（JSON 行）を書き出す
---  mark: 新版の葉ブロック列を基準版の指紋列と LCS で比べ、変わった所に印（lib.typ の
---        _rev-s / _rev-e / _rev-bs / _rev-be / _rev-h）を差し込む
+--  mark: 新版の葉ブロック列を基準版の指紋列と LCS で比べ、印（lib.typ の _rev-*）を差し込む
 --
---  葉ブロック = 段落（Para/Plain）・見出し・表の行・コード。指紋 = 種別 + 空白を除いた文字列。
---  空白・改行の違い（原稿の折り返し直し）と、紙面に出ない属性の違いは変更にならない。
+--  葉ブロック = 段落（Para/Plain）・見出し・表の行・コード・画像。
+--  指紋 = 種別 + 空白を除いた文字列（画像はファイルの SHA-1）。
+--
+--  第 2 版で足したもの（2026-12-07 の回答と追加検証のため）:
+--    - op: 追加（add）と変更（chg）を区別する。旧版の対になるブロックが似ていなければ追加とみなす
+--    - g:  変わっていない内容を挟まずに続く変更（LCS の 1 つの塊）は同じグループにする
+--    - keep: 変わっていない内容の連なりの始まりと終わりにも印を置く（全頁改訂・本頁追加の判定用）
+--    - rep: 表の列見出し行（改ページのたびに繰り返される）は頁ごとに別の範囲にする
+--    - 画像: 画像ファイルの中身（SHA-1）を指紋にし、差し替えを検出する。範囲は画像の上端〜下端
+--    - 削除点: 削除だけの塊は、直後の要素に削除点の印を置く（段落以外にも置く）
 -- ============================================================
 local CONTAINER = { Emph = 1, Strong = 1, Span = 1, Link = 1, Quoted = 1, Strikeout = 1,
   Underline = 1, SmallCaps = 1, Superscript = 1, Subscript = 1, Cite = 1 }
 local ATOMIC = { Code = 'text', Math = 'text', RawInline = 'text' }
 
--- 比較用の文字モデル: 空白・改行は数えない（ソースの折り返し位置の違いを変更と見なさない）
 local function chars_of_text(s)
   local out = {}
   for _, c in utf8.codes(s) do
@@ -31,9 +38,7 @@ end
 local function inline_chars(inls, out)
   out = out or {}
   for _, x in ipairs(inls) do
-    if x.t == 'Str' then
-      for _, ch in ipairs(chars_of_text(x.text)) do out[#out + 1] = ch end
-    elseif ATOMIC[x.t] then
+    if x.t == 'Str' or ATOMIC[x.t] then
       for _, ch in ipairs(chars_of_text(x.text)) do out[#out + 1] = ch end
     elseif CONTAINER[x.t] then
       inline_chars(x.content, out)
@@ -44,12 +49,7 @@ local function inline_chars(inls, out)
   return out
 end
 
-
--- ---- 印を置いてよい境目（組版を変えない位置）----
--- 試作で実測: 幅 0 の box でも、(1) 約物どうしの間（「）|。」）、(2) 行頭の開き括弧の前・行末の
--- 閉じ約物の後ろ、(3) 和文と欧文の境目（自動の和欧間スペースが消える）、(4) 原稿の改行（SoftBreak）
--- の隣（和文間の改行は詰められるが、印を挟むと空白になる）に置くと、行の幅が変わる。
--- そこで「かな・漢字どうしの間（改行を挟まない）」か「欧文の空白の位置」にだけ置く。
+-- ---- 印を置いてよい境目（第 1 版と同じ。§4.3）----
 local function is_cjk_letter(ch)
   if not ch then return false end
   local c = utf8.codepoint(ch)
@@ -57,10 +57,7 @@ local function is_cjk_letter(ch)
       or (c >= 0x3400 and c <= 0x4DBF) or (c >= 0x4E00 and c <= 0x9FFF) or (c >= 0xF900 and c <= 0xFAFF)
       or (c >= 0xFF10 and c <= 0xFF19) or (c >= 0xFF21 and c <= 0xFF3A) or (c >= 0xFF41 and c <= 0xFF5A)
 end
-local function is_latin(ch)
-  return ch ~= nil and ch:match('^[%w]$') ~= nil
-end
--- chars と、各境目 i（chars[i] と chars[i+1] の間）に空白があったか
+local function is_latin(ch) return ch ~= nil and ch:match('^[%w]$') ~= nil end
 local function boundary_info(inls)
   local chars, sp = {}, {}
   local function walk(xs)
@@ -90,7 +87,6 @@ local function safe_at(chars, sp, i)
   if b == nil then return is_cjk_letter(a) or is_latin(a) end
   return is_cjk_letter(a) and is_cjk_letter(b)
 end
--- 範囲 [s, e) を安全な境目に寄せる。見つからなければ nil
 local function snap(chars, sp, s, e)
   local n = #chars
   local s2, e2
@@ -107,21 +103,34 @@ local function has_display_math(inls)
   end
   return false
 end
-local function BS(id) return pandoc.RawInline('typst', '#_rev-bs("' .. id .. '");') end
-local function BE(id) return pandoc.RawInline('typst', '#_rev-be("' .. id .. '");') end
-
-local function S(id) return pandoc.RawInline('typst', '#_rev-s("' .. id .. '");') end
-local function E(id) return pandoc.RawInline('typst', '#_rev-e("' .. id .. '");') end
-
--- 文字位置 [s, e)（0 始まり）を印で挟む。e == s なら同じ位置に s/e（削除点）
-local function mark_inlines(inls, s, e, id, st)
-  local out = pandoc.Inlines({})
-  local function at_pos()
-    if not st.sdone and st.pos == s then
-      out:insert(S(id)); st.sdone = true
-      if e == s then out:insert(E(id)); st.edone = true end
-    end
+local function only_image(inls)
+  local img
+  for _, x in ipairs(inls) do
+    if x.t == 'Image' then if img then return nil end; img = x
+    elseif x.t ~= 'Space' and x.t ~= 'SoftBreak' then return nil end
   end
+  return img
+end
+
+-- ---- 印（Typst のコード）----
+local function q(s) return '"' .. s .. '"' end
+local function opts(op, g, rep)
+  local t = {}
+  if op then t[#t + 1] = 'op: ' .. q(op) end
+  if g then t[#t + 1] = 'g: ' .. q(g) end
+  if rep then t[#t + 1] = 'rep: true' end
+  return #t > 0 and (', ' .. table.concat(t, ', ')) or ''
+end
+local function RI(code) return pandoc.RawInline('typst', code) end
+local function S(id, op, g, rep) return RI('#_rev-s(' .. q(id) .. opts(op, g, rep) .. ');') end
+local function E(id, rep) return RI('#_rev-e(' .. q(id) .. opts(nil, nil, rep) .. ');') end
+local function BS(id, op, g) return RI('#_rev-bs(' .. q(id) .. opts(op, g) .. ');') end
+local function BE(id) return RI('#_rev-be(' .. q(id) .. ');') end
+local function D(id, g) return RI('#_rev-d(' .. q(id) .. opts(nil, g) .. ');') end
+
+-- 文字位置 [s, e)（0 始まり）に「始まり」「終わり」の印を置く
+local function mark_inlines(inls, s, e, sm, em, st)
+  local out = pandoc.Inlines({})
   for _, x in ipairs(inls) do
     if x.t == 'Str' then
       local buf = {}
@@ -131,10 +140,13 @@ local function mark_inlines(inls, s, e, id, st)
       for _, c in utf8.codes(x.text) do
         local ch = utf8.char(c)
         if not ch:match('^%s$') then
-          if not st.sdone and st.pos == s then flush(); at_pos() end
+          if not st.sdone and st.pos == s then
+            flush(); if sm then out:insert(sm) end; st.sdone = true
+            if e == s then if em then out:insert(em) end; st.edone = true end
+          end
           buf[#buf + 1] = ch
           st.pos = st.pos + 1
-          if st.sdone and not st.edone and st.pos == e then flush(); out:insert(E(id)); st.edone = true end
+          if st.sdone and not st.edone and st.pos == e then flush(); if em then out:insert(em) end; st.edone = true end
         else
           buf[#buf + 1] = ch
         end
@@ -142,12 +154,12 @@ local function mark_inlines(inls, s, e, id, st)
       flush()
     elseif ATOMIC[x.t] then
       local n = #chars_of_text(x.text)
-      if not st.sdone and st.pos + n > s then out:insert(S(id)); st.sdone = true end
+      if not st.sdone and st.pos + n > s then if sm then out:insert(sm) end; st.sdone = true end
       out:insert(x)
       st.pos = st.pos + n
-      if st.sdone and not st.edone and st.pos >= e then out:insert(E(id)); st.edone = true end
+      if st.sdone and not st.edone and st.pos >= e then if em then out:insert(em) end; st.edone = true end
     elseif CONTAINER[x.t] then
-      x.content = mark_inlines(x.content, s, e, id, st)
+      x.content = mark_inlines(x.content, s, e, sm, em, st)
       out:insert(x)
     else
       out:insert(x)
@@ -155,31 +167,42 @@ local function mark_inlines(inls, s, e, id, st)
   end
   return out
 end
-
-local function mark_range(inls, s, e, id)
+local function mark_range(inls, s, e, sm, em)
   local st = { pos = 0, sdone = false, edone = false }
-  local out = mark_inlines(inls, s, e, id, st)
-  if not st.sdone then out:insert(S(id)) end
-  if not st.edone then out:insert(E(id)) end
+  local out = mark_inlines(inls, s, e, sm, em, st)
+  if not st.sdone and sm then out:insert(sm) end
+  if not st.edone and em then out:insert(em) end
   return out
 end
 
 -- ---- 葉ブロックの列 ----
 local function cell_inlines(cell)
-  -- セルの最初の Plain/Para（無ければ nil）
   for _, b in ipairs(cell.contents) do
     if b.t == 'Plain' or b.t == 'Para' then return b end
   end
+end
+
+local function file_sha1(src)
+  local f = io.open(src, 'rb') or io.open((src:gsub('^/', '')), 'rb')
+  if not f then return 'missing:' .. src end
+  local s = f:read('a'); f:close()
+  return pandoc.utils.sha1(s)
 end
 
 local function collect(blocks, out)
   for _, b in ipairs(blocks) do
     local t = b.t
     if t == 'Para' or t == 'Plain' then
-      local ch = inline_chars(b.content)
-      local s = table.concat(ch)
-      if s ~= '' and not s:match('^<!%-%-quarto%-file%-metadata') then
-        out[#out + 1] = { kind = 'P', chars = ch, el = b }
+      local img = only_image(b.content)
+      if img then
+        -- 画像だけの段落（図の本体）: 中身のハッシュで比べる（パスは採番で変わり得るので使わない）
+        out[#out + 1] = { kind = 'I', chars = { file_sha1(img.src) }, el = b }
+      else
+        local ch = inline_chars(b.content)
+        local s = table.concat(ch)
+        if s ~= '' and not s:match('^<!%-%-quarto%-file%-metadata') then
+          out[#out + 1] = { kind = 'P', chars = ch, el = b }
+        end
       end
     elseif t == 'Header' then
       out[#out + 1] = { kind = 'H', chars = inline_chars(b.content), el = b }
@@ -197,22 +220,21 @@ local function collect(blocks, out)
     elseif t == 'Div' or t == 'BlockQuote' or t == 'Figure' then
       collect(b.content, out)
     elseif t == 'Table' then
-      local function rows(rs)
+      local function rows(rs, rep)
         for _, row in ipairs(rs) do
           local ch = {}
           for _, c in ipairs(row.cells) do
             local cs = inline_chars(pandoc.utils.blocks_to_inlines(c.contents))
             for _, x in ipairs(cs) do ch[#ch + 1] = x end
-            ch[#ch + 1] = '\t'          -- セルの区切り（列の入れ替わりを検出するため）
+            ch[#ch + 1] = '\t'
           end
-          out[#out + 1] = { kind = 'R', chars = ch, el = row }
+          out[#out + 1] = { kind = 'R', chars = ch, el = row, rep = rep }
         end
       end
-      rows(b.head.rows)
-      for _, body in ipairs(b.bodies) do rows(body.head); rows(body.body) end
-      rows(b.foot.rows)
+      rows(b.head.rows, true)
+      for _, body in ipairs(b.bodies) do rows(body.head, false); rows(body.body, false) end
+      rows(b.foot.rows, false)
     elseif t == 'HorizontalRule' then
-      -- 内容を持たない
     else
       out[#out + 1] = { kind = t, chars = chars_of_text(pandoc.utils.stringify(b)), el = b }
     end
@@ -222,7 +244,6 @@ end
 
 local function key(u) return u.kind .. '\0' .. table.concat(u.chars) end
 
--- ---- LCS（ブロック列）----
 local function lcs_ops(a, b)
   local n, m = #a, #b
   local L = {}
@@ -242,56 +263,99 @@ local function lcs_ops(a, b)
   return ops
 end
 
--- 文字列（文字配列）の共通接頭辞・接尾辞から、新版で変わった範囲 [s, e) を出す
 local function changed_span(old, new)
   local p = 0
   while p < #old and p < #new and old[p + 1] == new[p + 1] do p = p + 1 end
-  local q = 0
-  while q < #old - p and q < #new - p and old[#old - q] == new[#new - q] do q = q + 1 end
-  return p, #new - q
+  local q2 = 0
+  while q2 < #old - p and q2 < #new - p and old[#old - q2] == new[#new - q2] do q2 = q2 + 1 end
+  return p, #new - q2
 end
+
+-- 似ているか（文字の 2-gram の Dice 係数）。旧版のブロックと対にするか（変更）、追加とみなすかの判定
+local function similarity(a, b)
+  if #a < 2 or #b < 2 then return (table.concat(a) == table.concat(b)) and 1 or 0 end
+  local cnt, n = {}, 0
+  for i = 1, #a - 1 do local k = a[i] .. a[i + 1]; cnt[k] = (cnt[k] or 0) + 1 end
+  for i = 1, #b - 1 do
+    local k = b[i] .. b[i + 1]
+    if (cnt[k] or 0) > 0 then cnt[k] = cnt[k] - 1; n = n + 1 end
+  end
+  return 2 * n / ((#a - 1) + (#b - 1))
+end
+local PAIR_MIN = 0.3
 
 local log = {}
 local seq = 0
-local function new_id() seq = seq + 1; return 'r' .. seq end
+local function new_id(p) seq = seq + 1; return (p or 'r') .. seq end
 
-local function apply_mark(u, old)
-  local id = new_id()
-  local entry = { id = id, kind = u.kind, op = old and 'changed' or 'added',
-                  text = table.concat(u.chars):sub(1, 60) }
+-- ---- 印の置き方（要素の種類ごと）----
+-- 範囲の始まり（sm）と終わり（em）をその要素に置く。which = 'both' | 'start' | 'end' | 'point'
+-- 置けたら true
+local function put(u, which, id, op, g)
+  local rep = u.rep or nil
   if u.kind == 'P' and u.el then
-    local s, e = 0, #u.chars
-    if old then s, e = changed_span(old.chars, u.chars) end
-    local chars, sp = boundary_info(u.el.content)
-    local s2, e2 = nil, nil
-    if not has_display_math(u.el.content) then s2, e2 = snap(chars, sp, s, e) end
-    if s2 then
-      u.el.content = mark_range(u.el.content, s2, e2, id)
-      entry.span = { s2, e2 }
-    else
-      -- 安全な境目が無い・ディスプレイ数式を含む: 段落の前後に素の metadata（段落の外に付く）
-      u.el.content:insert(1, BS(id)); u.el.content:insert(BE(id))
-      entry.span = 'block'
+    local inls = u.el.content
+    local chars, sp = boundary_info(inls)
+    local dm = has_display_math(inls)
+    local function blockwise()
+      if which ~= 'end' then inls:insert(1, (which == 'point') and BS(id, 'del', g) or BS(id, op, g)) end
+      if which == 'both' or which == 'end' then inls:insert(BE(id)) end
+      return true
     end
+    if dm then return blockwise() end
+    local s, e
+    if which == 'start' or which == 'point' then s = snap(chars, sp, 0, 0); e = s
+    elseif which == 'end' then e = select(2, snap(chars, sp, #chars, #chars)); s = e
+    else s, e = snap(chars, sp, u.span and u.span[1] or 0, u.span and u.span[2] or #chars) end
+    if not s then return blockwise() end
+    local sm = (which == 'point') and D(id, g) or ((which ~= 'end') and S(id, op, g) or nil)
+    local em = (which == 'both' or which == 'end') and E(id) or nil
+    u.el.content = mark_range(inls, s, e, sm, em)
+    return true
+  elseif u.kind == 'I' and u.el then
+    -- 画像だけの段落: 段落の前後に素の metadata（位置は画像の上端・下端になる）
+    if which ~= 'end' then u.el.content:insert(1, (which == 'point') and BS(id, 'del', g) or BS(id, op, g)) end
+    if which == 'both' or which == 'end' then u.el.content:insert(BE(id)) end
+    return true
   elseif u.kind == 'H' then
-    u.el.attributes['ddq-rev-h'] = id
+    if which == 'end' then return false end
+    local cur = u.el.attributes['ddq-rev-h']
+    u.el.attributes['ddq-rev-h'] = (cur and (cur .. ';') or '') .. table.concat({ id, (which == 'point') and 'del' or op, g or '' }, '|')
+    return true
   elseif u.kind == 'R' then
-    -- 各セルの安全な最初・最後の境目に s/e を置く（始まり＝最も前の s、終わり＝最も後ろの e）。
-    -- セルの末尾が閉じ約物（「配分（秒）」）だと、そこに置くだけで列の自動幅が変わる（実測）。
-    for _, c in ipairs(u.el.cells) do
+    -- 各セルの安全な最初・最後の境目に置く（セルの末尾の閉じ約物の後ろには置かない。§4.3）
+    local done = false
+    for ci, c in ipairs(u.el.cells) do
       local b = cell_inlines(c)
       if b then
         local chars, sp = boundary_info(b.content)
         local s2, e2 = snap(chars, sp, 0, #chars)
-        if s2 then b.content = mark_range(b.content, s2, e2, id) end
+        if s2 then
+          local sm, em
+          if which == 'point' then if not done then sm = D(id, g) end
+          else
+            if which ~= 'end' then sm = S(id, op, g, rep) end
+            if which ~= 'start' then em = E(id, rep) end
+          end
+          if sm or em then
+            if which == 'point' or which == 'start' then e2 = s2 end
+            if which == 'end' then s2 = e2 end
+            b.content = mark_range(b.content, s2, e2, sm, em)
+            done = true
+          end
+        end
       end
     end
-  else
-    if u.el and u.el.attributes then u.el.attributes['ddq-rev-b'] = id end
+    return done
+  elseif u.el and u.el.attributes then
+    -- コードなど: ブロックの前後に置く
+    local cur = u.el.attributes['ddq-rev-b']
+    local parts = { id, (which == 'point') and 'del' or op, g or '', which }
+    u.el.attributes['ddq-rev-b'] = (cur and (cur .. ';') or '') .. table.concat(parts, '|')
+    return true
   end
-  log[#log + 1] = entry
+  return false
 end
-
 
 local function split_chars(s)
   local t = {}
@@ -317,50 +381,106 @@ local function mark(doc, base_path, log_path)
   for _, u in ipairs(a) do u.key = key(u) end
   for _, u in ipairs(b) do u.key = key(u) end
   local ops = lcs_ops(a, b)
-  local k = 1
+
+  -- 変わっていない内容の連なり（keep）: 最初と最後の「印を置ける」要素に keep の印。
+  -- 表の列見出し行は頁ごとに繰り返されるので、連なりとは別に 1 行ずつ置く
+  local function keep_run(units)
+    local body = {}
+    for _, u in ipairs(units) do
+      if u.rep then
+        local id = new_id('k')
+        put(u, 'both', id, 'keep', nil)
+      else
+        body[#body + 1] = u
+      end
+    end
+    if #body == 0 then return end
+    local id = new_id('k')
+    local si, ei
+    for i = 1, #body do if put(body[i], (i == #body) and 'both' or 'start', id, 'keep', nil) then si = i; break end end
+    if not si then return end
+    if si < #body then
+      for i = #body, si + 1, -1 do if put(body[i], 'end', id, 'keep', nil) then ei = i; break end end
+    end
+  end
+
+  local k, hunk = 1, 0
   while k <= #ops do
-    if ops[k][1] == '=' then k = k + 1
+    if ops[k][1] == '=' then
+      local run = {}
+      while k <= #ops and ops[k][1] == '=' do run[#run + 1] = b[ops[k][3]]; k = k + 1 end
+      keep_run(run)
     else
+      hunk = hunk + 1
+      local g = 'g' .. hunk
       local dels, adds = {}, {}
       while k <= #ops and ops[k][1] ~= '=' do
         if ops[k][1] == '-' then dels[#dels + 1] = a[ops[k][2]] else adds[#adds + 1] = b[ops[k][3]] end
         k = k + 1
       end
       if #adds == 0 then
+        -- 削除だけ: 直後の要素に削除点（無ければ付けない）
         local nxt = ops[k] and b[ops[k][3]]
-        -- 消えただけ: 直後の段落の最初の安全な境目に「削除点」の印（s と e が同じ位置）。
-        -- 記法（削除をどう示すか）は未定。直後が段落でなければ印を付けない（試作の簡略化）
-        if nxt and nxt.kind == 'P' and nxt.el then
-          local id = new_id()
-          local chars, sp = boundary_info(nxt.el.content)
-          local s0 = snap(chars, sp, 0, 0)
-          if s0 then
-            nxt.el.content = mark_range(nxt.el.content, s0, s0, id)
-            log[#log + 1] = { id = id, op = 'deleted', count = #dels }
-          end
+        if nxt then
+          local id = new_id('d')
+          nxt.pending_point = { id = id, g = g }
+          log[#log + 1] = { id = id, g = g, op = 'deleted', count = #dels,
+                            text = table.concat(dels[1].chars):sub(1, 60) }
         end
       else
         local pool = {}
         for _, d in ipairs(dels) do pool[d.kind] = pool[d.kind] or {}; table.insert(pool[d.kind], d) end
         for _, u in ipairs(adds) do
-          local q = pool[u.kind]
-          apply_mark(u, q and table.remove(q, 1) or nil)
+          -- 同じ種類で、似ている旧ブロックがあれば「変更」として対にする
+          local old, best = nil, PAIR_MIN
+          for qi, d in ipairs(pool[u.kind] or {}) do
+            local sim = (u.kind == 'I') and 1 or similarity(d.chars, u.chars)
+            if sim >= best then old, best = qi, sim end
+          end
+          if old then old = table.remove(pool[u.kind], old) end
+          local id = new_id('r')
+          local op = old and 'chg' or 'add'
+          if u.kind == 'P' and old then u.span = { changed_span(old.chars, u.chars) } end
+          -- 列見出し行は頁ごとに繰り返されるので、本文の行とはグループを分ける
+          put(u, 'both', id, op, u.rep and ('h' .. id) or g)
+          log[#log + 1] = { id = id, g = g, kind = u.kind, op = op,
+                            text = table.concat(u.chars):sub(1, 60) }
         end
       end
     end
   end
+  -- 削除点は keep の印を置いた後に置く（同じ要素に両方が付くことがある）
+  for _, u in ipairs(b) do
+    if u.pending_point then put(u, 'point', u.pending_point.id, 'del', u.pending_point.g) end
+  end
+
   doc = doc:walk({
     Blocks = function(blocks)
       local out = pandoc.Blocks({})
       for _, blk in ipairs(blocks) do
         local at = blk.attributes
-        local bid = at and at['ddq-rev-b']
-        local hid = at and at['ddq-rev-h']
-        if bid then at['ddq-rev-b'] = nil; out:insert(pandoc.RawBlock('typst', '#_rev-bs("' .. bid .. '")')) end
-        if hid then at['ddq-rev-h'] = nil end
+        local bspec = at and at['ddq-rev-b']
+        local hspec = at and at['ddq-rev-h']
+        local after = {}
+        if bspec then
+          at['ddq-rev-b'] = nil
+          for spec in bspec:gmatch('[^;]+') do
+            local id, op, g, which = spec:match('^([^|]*)|([^|]*)|([^|]*)|([^|]*)$')
+            g = (g ~= '') and g or nil
+            if which ~= 'end' then out:insert(pandoc.RawBlock('typst', '#_rev-bs(' .. q(id) .. opts(op, g) .. ')')) end
+            if which == 'both' or which == 'end' then after[#after + 1] = pandoc.RawBlock('typst', '#_rev-be(' .. q(id) .. ')') end
+          end
+        end
         out:insert(blk)
-        if hid then out:insert(pandoc.RawBlock('typst', '#_rev-h("' .. hid .. '", "' .. blk.identifier .. '")')) end
-        if bid then out:insert(pandoc.RawBlock('typst', '#_rev-be("' .. bid .. '")')) end
+        if hspec then
+          at['ddq-rev-h'] = nil
+          for spec in hspec:gmatch('[^;]+') do
+            local id, op, g = spec:match('^([^|]*)|([^|]*)|([^|]*)$')
+            g = (g ~= '') and g or nil
+            out:insert(pandoc.RawBlock('typst', '#_rev-h(' .. q(id) .. ', ' .. q(blk.identifier) .. opts(op, g) .. ')'))
+          end
+        end
+        for _, x in ipairs(after) do out:insert(x) end
       end
       return out
     end,

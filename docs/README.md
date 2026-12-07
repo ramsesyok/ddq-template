@@ -28,7 +28,7 @@
 | ファイル | 種別 | 内容 | 対象版・時点 | 後継先 |
 |---|---|---|---|---|
 | `revision-study.md` | 検討書（実装済み） | ラベル付けと改訂履歴の実現性検討と設計（実機検証 V1〜V5 つき） | 2.2.2、2026-09-22 | `ddq-template-impl/` のラベル付け・改訂履歴、`cli/DESIGN.md` §14・§15。§5.8 の js-yaml による直列化は採らず、実装は `extensions/ddq-template/src/revision/revfile.ts` の限定した読み書き（形の正本は `cli/src/doc/revfile.rs`）。Q9・Q18 の別拡張とその配置は、統合で変わった |
-| `revision-mark-study.md` | 検討書（未実装） | 改訂マーク（変更箇所の右、外枠の外に付ける △）の実現性検討（試作と検証 V1〜V12 つき。試作は `revision-mark-study/`） | 4.0.0-beta2、2026-12-06 | — |
+| `revision-mark-study.md` | 検討書（未実装） | 改訂マーク（変更箇所の右、外枠の外に付ける △）の実現性検討。第 2 版で記法の回答（連続行・全頁改訂・本頁追加・図の差し替え）を反映し、削除の示し方の提案を足した（試作と検証 V1〜V20 つき。試作は `revision-mark-study/`） | 4.0.0-beta2、2026-12-07 | — |
 | `ddq-template-study.md` | 検討書（実装済み） | 2 拡張の統合と `ddq.exe` 同梱の検討と設計 | 2.4.5、2026-10-25 | `ddq-template-impl/` の共通の基盤、利用マニュアル。Q6 の段階計画と旧ディレクトリ図は検討時のもので、現在の機能の一覧は `ddq-template-impl/` |
 | `../cli/plantuml-study.md` | 検討書（実装済み） | PlantUML 対応の検討と設計 | 2.1.0、2026-09-20 | `cli/DESIGN.md` §13、利用マニュアル 8 章・11 章。jar を配布 ZIP に同梱する案は 3.0.0 でやめた（利用者が公式リリースから取得する） |
 | `test-coverage-review.md` | 点検の記録 | テストの網羅の点検（機能カバレッジ・コードカバレッジ・変異検査） | `bf1e70e`（3.0.0 の開発中）、2026-11-14 | 当時の CI の説明は現在の workflow と違う。現行の CI は `.github/workflows/`、測定の条件は `refactoring-plan.md` §6 |
