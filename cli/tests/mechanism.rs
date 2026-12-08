@@ -515,6 +515,58 @@ fn html_and_pdf_match_the_golden() {
     }
 }
 
+/// 1 ファイルに番号付きの章（h1）が複数あっても、PDF の章番号は 2系・3系と同じく通し番号になる。
+/// 4.0.0-beta2 では章ファイルの先頭で Quarto のファイル単位の章番号に合わせ直していたため、
+/// index.qmd に「# 前付けA」「# 前付けB」と書くと、目次の後の最初の章が 3 ではなく 2 に戻った
+#[test]
+fn pdf_chapter_numbers_run_on_across_files() {
+    if !quarto_available() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    assert_clean(
+        &ddq(&["init", &repo.to_string_lossy(), "docs", "--no-render"]),
+        "ddq init",
+    );
+    let docs = repo.join("docs");
+    let capture = "```{=typst}\n#show text: t => [#metadata(t.text)<rendered-text>#t]\n\
+                   #context [#metadata(query(<rendered-text>).map(m =>\n  \
+                   (page: m.location().page(), text: m.value)))<rendered-pages>]\n```\n\n";
+    fs::write(
+        docs.join("index.qmd"),
+        format!("# 前付けA\n\n{capture}本文。\n\n# 前付けB\n\n本文。\n"),
+    )
+    .unwrap();
+    fs::write(docs.join("x.qmd"), "# 本章X\n\n本文。\n").unwrap();
+    fs::write(docs.join("y.qmd"), "# 本章Y\n\n本文。\n").unwrap();
+
+    let yml = docs.join("_quarto.yml");
+    let text = fs::read_to_string(&yml).unwrap().replace("\r\n", "\n");
+    let start = text.find("  chapters:\n").expect("雛形に chapters: がありません");
+    let body = start + "  chapters:\n".len();
+    let end = body
+        + text[body..]
+            .find("\n\n")
+            .expect("chapters: の後に空行がありません");
+    let text = format!(
+        "{}  chapters:\n    - index.qmd\n    - x.qmd\n    - y.qmd{}",
+        &text[..start],
+        &text[end..]
+    )
+    .replacen("\nformat:\n", "\nkeep-typ: true\nformat:\n", 1);
+    fs::write(&yml, text).unwrap();
+
+    assert_clean(&ddq(&["pdf", &docs.to_string_lossy()]), "ddq pdf");
+    let numbers: Vec<_> = pdf_digest(&docs)
+        .into_iter()
+        .filter(|l| l.strip_suffix('.').is_some_and(|n| n.parse::<u32>().is_ok()))
+        .collect();
+    // 前付けB（2）→ 目次（3, 4）→ 本章X・Y（3, 4）。前付けAの「1.」は採れない（採取の show より
+    // 前に描かれる。Quarto はファイル先頭の h1 を raw ブロックより前に出すので、先に書いても同じ）
+    assert_eq!(numbers, ["2.", "3.", "4.", "3.", "4."], "章番号");
+}
+
 #[test]
 fn html_digest_reads_attributes_and_nesting() {
     let html = r#"<main><h2 data-number="1.1"><span>1.1</span> 見出し</h2>
