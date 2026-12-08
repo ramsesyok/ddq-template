@@ -1,6 +1,6 @@
 # 第三者のソフトウェアとライセンス（THIRD-PARTY-NOTICES）
 
-<!-- ddq-third-party inputs: cli/Cargo.lock=c798f8ab883cc9776936e165d3f7a9a72d9c8ea4 template/vendor/mermaid.min.js=c39dd4ce5539ac2e1512ce949e8c03df9a5050e8 cli/tools/mermaid-bundle/package-lock.json=6724c79ea658dac210e5ea5f811c30c8cfb508c6 cli/tools/mermaid-bundle/bundled.json=1142d5ce5622d0fc929ddd72d9f36e572c8890dc extensions/ddq-template/package-lock.json=fc7cc7a66b3487c165a9f5584d6744458ba3acc8 -->
+<!-- ddq-third-party inputs: cli/Cargo.lock=4a4bdb72485891076206eba816eeea44a75f9f13 template/vendor/mermaid.min.js=49b4f9d317dd70aa5685cca4f6225239013d7909 cli/tools/mermaid-bundle/package-lock.json=84565aa329fb91a7531d0d17eb756a53b262c4a5 cli/tools/mermaid-bundle/bundled.json=86bf789646c5a61b9ca8478cd6324fa540836176 extensions/ddq-template/package-lock.json=fc7cc7a66b3487c165a9f5584d6744458ba3acc8 -->
 <!-- 生成物。手で直さない（python cli/tools/third_party.py で作り直す） -->
 
 この配布物（quarto-template）の ddq 本体とテンプレートは MIT ライセンスである（同梱の LICENSE）。
@@ -150,7 +150,7 @@
 | selectors | 0.37.0 | MPL-2.0 | <https://crates.io/crates/selectors/0.37.0> |
 | serde | 1.0.229 | MIT OR Apache-2.0 | <https://crates.io/crates/serde/1.0.229> |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | <https://crates.io/crates/serde_core/1.0.229> |
-| serde_json | 1.0.151 | MIT OR Apache-2.0 | <https://crates.io/crates/serde_json/1.0.151> |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | <https://crates.io/crates/serde_json/1.0.157> |
 | servo_arc | 0.4.3 | MIT OR Apache-2.0 | <https://crates.io/crates/servo_arc/0.4.3> |
 | sha1 | 0.11.0 | MIT OR Apache-2.0 | <https://crates.io/crates/sha1/0.11.0> |
 | sha2 | 0.11.0 | MIT OR Apache-2.0 | <https://crates.io/crates/sha2/0.11.0> |
@@ -261,7 +261,7 @@ lock に入っていても出力に入らないもの（例: KaTeX のコマン�
 | dagre-d3-es | 7.0.14 | MIT | <https://www.npmjs.com/package/dagre-d3-es/v/7.0.14> |
 | dayjs | 1.11.23 | MIT | <https://www.npmjs.com/package/dayjs/v/1.11.23> |
 | delaunator | 5.1.0 | ISC | <https://www.npmjs.com/package/delaunator/v/5.1.0> |
-| dompurify | 3.4.18 | (MPL-2.0 OR Apache-2.0) | <https://www.npmjs.com/package/dompurify/v/3.4.18> |
+| dompurify | 3.5.1 | (MPL-2.0 OR Apache-2.0) | <https://www.npmjs.com/package/dompurify/v/3.5.1> |
 | es-toolkit | 1.53.2 | MIT | <https://www.npmjs.com/package/es-toolkit/v/1.53.2> |
 | hachure-fill | 0.5.2 | MIT | <https://www.npmjs.com/package/hachure-fill/v/0.5.2> |
 | internmap | 2.0.3 | ISC | <https://www.npmjs.com/package/internmap/v/2.0.3> |
@@ -615,7 +615,7 @@ For more information, please refer to <http://unlicense.org/>
 
 ### 本文 7
 
-対象: allocator-api2 0.2.21（LICENSE-APACHE）、anyhow 1.0.104（LICENSE-APACHE）、constant_time_eq 0.6.1（LICENSE-APACHE）、dtoa 1.0.11（LICENSE-APACHE）、itoa 1.0.18（LICENSE-APACHE）、proc-macro2 1.0.107（LICENSE-APACHE）、quote 1.0.47（LICENSE-APACHE）、rustc-hash 2.1.3（LICENSE-APACHE）、ryu-js 1.0.3（LICENSE-APACHE）、serde 1.0.229（LICENSE-APACHE）、serde_core 1.0.229（LICENSE-APACHE）、serde_json 1.0.151（LICENSE-APACHE）、syn 2.0.119（LICENSE-APACHE）、syn 3.0.6（LICENSE-APACHE）、thiserror 1.0.69（LICENSE-APACHE）、thiserror 2.0.20（LICENSE-APACHE）、typed-path 0.13.0（LICENSE-APACHE）、unicode-ident 1.0.26（LICENSE-APACHE）、utf8parse 0.2.2（LICENSE-APACHE）
+対象: allocator-api2 0.2.21（LICENSE-APACHE）、anyhow 1.0.104（LICENSE-APACHE）、constant_time_eq 0.6.1（LICENSE-APACHE）、dtoa 1.0.11（LICENSE-APACHE）、itoa 1.0.18（LICENSE-APACHE）、proc-macro2 1.0.107（LICENSE-APACHE）、quote 1.0.47（LICENSE-APACHE）、rustc-hash 2.1.3（LICENSE-APACHE）、ryu-js 1.0.3（LICENSE-APACHE）、serde 1.0.229（LICENSE-APACHE）、serde_core 1.0.229（LICENSE-APACHE）、serde_json 1.0.157（LICENSE-APACHE）、syn 2.0.119（LICENSE-APACHE）、syn 3.0.6（LICENSE-APACHE）、thiserror 1.0.69（LICENSE-APACHE）、thiserror 2.0.20（LICENSE-APACHE）、typed-path 0.13.0（LICENSE-APACHE）、unicode-ident 1.0.26（LICENSE-APACHE）、utf8parse 0.2.2（LICENSE-APACHE）
 
 ```text
 Apache License
@@ -798,7 +798,7 @@ END OF TERMS AND CONDITIONS
 
 ### 本文 8
 
-対象: allocator-api2 0.2.21（LICENSE-MIT）、anyhow 1.0.104（LICENSE-MIT）、dtoa 1.0.11（LICENSE-MIT）、fastrand 2.5.0（LICENSE-MIT）、itoa 1.0.18（LICENSE-MIT）、once_cell 1.21.4（LICENSE-MIT）、proc-macro2 1.0.107（LICENSE-MIT）、quote 1.0.47（LICENSE-MIT）、rustc-hash 2.1.3（LICENSE-MIT）、serde 1.0.229（LICENSE-MIT）、serde_core 1.0.229（LICENSE-MIT）、serde_json 1.0.151（LICENSE-MIT）、servo_arc 0.4.3（LICENSE-MIT）、syn 2.0.119（LICENSE-MIT）、syn 3.0.6（LICENSE-MIT）、thiserror 1.0.69（LICENSE-MIT）、thiserror 2.0.20（LICENSE-MIT）、typed-path 0.13.0（LICENSE-MIT）、unicode-ident 1.0.26（LICENSE-MIT）、zmij 1.0.23（LICENSE-MIT）
+対象: allocator-api2 0.2.21（LICENSE-MIT）、anyhow 1.0.104（LICENSE-MIT）、dtoa 1.0.11（LICENSE-MIT）、fastrand 2.5.0（LICENSE-MIT）、itoa 1.0.18（LICENSE-MIT）、once_cell 1.21.4（LICENSE-MIT）、proc-macro2 1.0.107（LICENSE-MIT）、quote 1.0.47（LICENSE-MIT）、rustc-hash 2.1.3（LICENSE-MIT）、serde 1.0.229（LICENSE-MIT）、serde_core 1.0.229（LICENSE-MIT）、serde_json 1.0.157（LICENSE-MIT）、servo_arc 0.4.3（LICENSE-MIT）、syn 2.0.119（LICENSE-MIT）、syn 3.0.6（LICENSE-MIT）、thiserror 1.0.69（LICENSE-MIT）、thiserror 2.0.20（LICENSE-MIT）、typed-path 0.13.0（LICENSE-MIT）、unicode-ident 1.0.26（LICENSE-MIT）、zmij 1.0.23（LICENSE-MIT）
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -2539,7 +2539,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### 本文 33
 
-対象: cssparser 0.36.0（LICENSE）、dtoa-short 0.3.5（LICENSE）、selectors 0.37.0（（MPL-2.0 の本文。パッケージに本文ファイルが無いため補った））、dompurify 3.4.18（LICENSE-MPL）
+対象: cssparser 0.36.0（LICENSE）、dtoa-short 0.3.5（LICENSE）、selectors 0.37.0（（MPL-2.0 の本文。パッケージに本文ファイルが無いため補った））、dompurify 3.5.1（LICENSE-MPL）
 
 ```text
 Mozilla Public License Version 2.0
@@ -3528,7 +3528,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### 本文 55
 
-対象: dugong 0.8.0-alpha.6（LICENSE-APACHE）、dugong-graphlib 0.8.0-alpha.6（LICENSE-APACHE）、encoding_rs 0.8.41（LICENSE-APACHE）、htmlize 1.1.0（LICENSE-APACHE）、kurbo 0.13.1（LICENSE-APACHE）、manatee 0.8.0-alpha.6（LICENSE-APACHE）、merman 0.8.0-alpha.6（LICENSE-APACHE）、merman-core 0.8.0-alpha.6（LICENSE-APACHE）、merman-core 0.8.0-alpha.6（THIRD_PARTY_LICENSES/dompurify/LICENSE）、merman-render 0.8.0-alpha.6（LICENSE-APACHE）、multiversion 0.9.0（LICENSE-APACHE）、polycool 0.4.0（LICENSE-APACHE）、sys-locale 0.3.2（LICENSE-APACHE）、system-fonts 0.1.2（LICENSE-APACHE）、tinyvec 1.13.3（LICENSE-APACHE.md）、unicode-linebreak 0.1.5（LICENSE）、utf8_iter 1.0.4（LICENSE-APACHE）、zeroize 1.9.1（LICENSE-APACHE）、dompurify 3.4.18（LICENSE）
+対象: dugong 0.8.0-alpha.6（LICENSE-APACHE）、dugong-graphlib 0.8.0-alpha.6（LICENSE-APACHE）、encoding_rs 0.8.41（LICENSE-APACHE）、htmlize 1.1.0（LICENSE-APACHE）、kurbo 0.13.1（LICENSE-APACHE）、manatee 0.8.0-alpha.6（LICENSE-APACHE）、merman 0.8.0-alpha.6（LICENSE-APACHE）、merman-core 0.8.0-alpha.6（LICENSE-APACHE）、merman-core 0.8.0-alpha.6（THIRD_PARTY_LICENSES/dompurify/LICENSE）、merman-render 0.8.0-alpha.6（LICENSE-APACHE）、multiversion 0.9.0（LICENSE-APACHE）、polycool 0.4.0（LICENSE-APACHE）、sys-locale 0.3.2（LICENSE-APACHE）、system-fonts 0.1.2（LICENSE-APACHE）、tinyvec 1.13.3（LICENSE-APACHE.md）、unicode-linebreak 0.1.5（LICENSE）、utf8_iter 1.0.4（LICENSE-APACHE）、zeroize 1.9.1（LICENSE-APACHE）、dompurify 3.5.1（LICENSE）
 
 ```text
 Apache License
