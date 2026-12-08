@@ -43,7 +43,7 @@ cli\target\release\ddq-release.exe
 | zip | 9.5.1 | deflateのみ。配布ZIP作成（ddq-release だけが使うが、同じパッケージの依存なので ddq.exe のビルドでもコンパイルされる）。3.0.0 で jar を同梱しなくなり、jar の版読込みは無くなった。2026-11-15 に 8.6.0 から更新（脆弱性対応） |
 | tempfile | 3.27.0 | 3.1.0 から本体でも使う：`replace` の同じフォルダの一時ファイル（`TempPath`）と、上書きしない付け替え（`persist_noclobber`）。試験の一時フォルダにも使う |
 | windows-sys／winreg | 0.61.2／0.56.0 | ACP検査、Job Object、レジストリ探索。Windows限定 |
-| Mermaid JS | 11.16.1（埋込み文字列から抽出。3.0.0 で 11.16.0 から更新） | `template/vendor/mermaid.min.js`。ブラウザ描画の固定入力。3.0.1-pre1 から `cli/tools/mermaid-bundle`（esbuild）で mermaid の ESM から組み直したもので、中の DOMPurify は 3.4.18、KaTeX は 0.18.10（3,497,926 バイト） |
+| Mermaid JS | 11.16.1（埋込み文字列から抽出。3.0.0 で 11.16.0 から更新） | `template/vendor/mermaid.min.js`。ブラウザ描画の固定入力。3.0.1-pre1 から `cli/tools/mermaid-bundle`（esbuild）で mermaid の ESM から組み直したもので、中の DOMPurify は 3.5.1（4.0.0 で 3.4.18 から更新）、KaTeX は 0.18.10（3,500,201 バイト） |
 | PlantUML jar | 1.2026.8（ローカルMANIFEST） | `cli/vendor/plantuml.jar` はGit管理外。試験・確認用で、3.0.0 から配布物には同梱しない |
 
 **確認済み（ローカル資料）**：直接依存のlicense宣言はローカルCargo registryのmanifestから採取し、`analysis/dependencies.json` に残した。CLI本体のmanifestには `[patch]` 指定がない。jarは公式リリースの `plantuml-mit-1.2026.8.jar` と SHA-256 が一致し、`mermaid.min.js` は npm の `mermaid@11.16.1` の `dist/mermaid.min.js` とバイト一致した（3.0.0 で更新。[E-0036](appendix-evidence.qmd#ev-e-0036)）。3.0.1-pre1 からは組み直したもので npm の dist とは一致せず、再現は CI の `mermaid-bundle` が確かめる（[E-0038](appendix-evidence.qmd#ev-e-0038)）。配布物に入る第三者のソフトウェアのライセンス表示は `THIRD-PARTY-NOTICES.md`（`cli/tools/third_party.py` の生成物）にまとめた。推移依存の法的評価とEOL調査は行っていない。[E-0018](appendix-evidence.qmd#ev-e-0018)、[E-0030](appendix-evidence.qmd#ev-e-0030)、[U-0003](07-issues-unknowns.qmd#u-0003)
