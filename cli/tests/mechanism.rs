@@ -67,6 +67,47 @@ fn assert_clean(out: &std::process::Output, what: &str) -> String {
     stderr
 }
 
+/// 描画された文字をページ番号と一緒に採取する Typst（include-before-body で本文の先頭に置く。
+/// 原稿の中に書くと、Quarto がファイル先頭の h1 をその前に出すので最初の見出しを採れない）。
+/// 文字の要素ごとの値に加え、見出し・表のセル・キャプション・目次の項目・コードの行の前後と、
+/// 段落・ブロック・リスト・別行立ての数式の後ろに区切り（none）を入れる。これらは後ろだけにする
+/// （段落の前、段落を包むブロックの前に置くと、Typst は最初の文字の塊の後ろに並べてしまい行の途中で
+/// 切れる。リストの項目に付けてもリスト全体の後ろに並ぶので、項目ごとには分けずリストの後ろで切る）。pdf_digest は区切りの間の文字をつないで 1 行にするので、
+/// Pandoc の版による書き出しの違いに左右されない（例: Pandoc 3.10 は語頭の「.」を `\.` と書き、
+/// Typst では文字の要素が「.」と残りの 2 つに分かれる。Pandoc 3.8 は分けない）
+const CAPTURE_TYP: &str = r#"#let _cut = [#metadata(none)<rendered-text>]
+#show text: t => [#metadata(t.text)<rendered-text>#t]
+#show heading: it => { _cut; it; _cut }
+#show table.cell: it => { _cut; it; _cut }
+#show grid.cell: it => { _cut; it; _cut }
+#show figure.caption: it => { _cut; it; _cut }
+#show outline.entry: it => { _cut; it; _cut }
+#show raw.line: it => { _cut; it; _cut }
+#show par: it => { it; _cut }
+#show block: it => { it; _cut }
+#show list: it => { it; _cut }
+#show enum: it => { it; _cut }
+#show terms: it => { it; _cut }
+#show math.equation.where(block: true): it => { it; _cut }
+#context [#metadata(query(<rendered-text>).map(m =>
+  (page: m.location().page(), text: m.value)))<rendered-pages>]
+"#;
+
+/// 描画文字の採取（CAPTURE_TYP）を執筆フォルダに置き、_quarto.yml で本文の先頭に読み込ませる。
+/// PDF の中間ファイル（.typ）も残す（pdf_digest が query する）
+fn add_capture(docs: &Path, yml_text: String) -> String {
+    fs::write(docs.join("capture.typ"), CAPTURE_TYP).unwrap();
+    assert!(
+        yml_text.contains("\nformat:\n"),
+        "雛形の _quarto.yml に format: がありません"
+    );
+    yml_text.replacen(
+        "\nformat:\n",
+        "\nkeep-typ: true\ninclude-before-body: capture.typ\nformat:\n",
+        1,
+    )
+}
+
 /// ddq init の雛形に検証用の原稿を入れた執筆フォルダを作る
 fn make_writing_folder(root: &Path) -> PathBuf {
     let repo = root.join("repo");
@@ -114,7 +155,7 @@ fn make_writing_folder(root: &Path) -> PathBuf {
         &text[end..]
     );
     let text = replace(text, "pagebreak-level: 1 ", "pagebreak-level: 2 ");
-    let text = replace(text, "\nformat:\n", "\nkeep-typ: true\nformat:\n");
+    let text = add_capture(&docs, text);
     // ページヘッダを見分けるのに使う（pdf_digest）
     assert!(
         text.contains(&format!("doc-number: {DOC_NUMBER}\n")),
@@ -359,13 +400,16 @@ fn query_records(stdout: &[u8], stderr: &str) -> Vec<serde_json::Value> {
                 .into_iter::<Vec<serde_json::Value>>()
                 .next()?
                 .ok()?;
-            (!v.is_empty() && v.iter().all(|r| r["page"].is_u64() && r["text"].is_string())).then_some(v)
+            (!v.is_empty()
+                && v.iter()
+                    .all(|r| r["page"].is_u64() && (r["text"].is_string() || r["text"].is_null())))
+            .then_some(v)
         })
         .unwrap_or_else(|| panic!("描画結果の JSON がありません: {stderr}"))
 }
 
-/// 描画された文字を文書の順に 1 塊 1 行で並べる。ページの区切りと、各ページ先頭の
-/// ページヘッダ（資料番号・ページ番号・「/」・総ページ数）は比べない
+/// 描画された文字を文書の順に、見出し・段落・表のセルなどの区切り（CAPTURE_TYP）ごとに 1 行にして並べる。
+/// ページの区切りと、各ページ先頭のページヘッダ（資料番号・ページ番号・「/」・総ページ数）は比べない
 fn pdf_digest(docs: &Path) -> Vec<String> {
     let mut cmd = Command::new("quarto");
     cmd.args([
@@ -393,11 +437,29 @@ fn pdf_digest(docs: &Path) -> Vec<String> {
     let records = query_records(&out.stdout, &stderr);
 
     let mut lines = Vec::new();
+    let mut line = String::new();
+    // 区切りまでの文字を 1 行にする。ASCII の空白の並びは 1 つにまとめ、ページ番号の桁揃えの
+    // figure space と目次の word joiner は落とす。キャプションの番号と名前の間の全角空白（U+3000）は
+    // 書式の一部なので残す
+    let mut flush = |line: &mut String| {
+        let text: String = line
+            .split_ascii_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace(['\u{2007}', '\u{2060}'], "");
+        if !text.is_empty() {
+            lines.push(text);
+        }
+        line.clear();
+    };
     let mut page = 0;
     let mut header_left = 0;
     for r in &records {
-        let text = r["text"].as_str().unwrap();
         let p = r["page"].as_u64().unwrap();
+        let Some(text) = r["text"].as_str() else {
+            flush(&mut line);
+            continue;
+        };
         if p != page {
             page = p;
             header_left = if text == DOC_NUMBER { 4 } else { 0 };
@@ -406,13 +468,9 @@ fn pdf_digest(docs: &Path) -> Vec<String> {
             header_left -= 1;
             continue;
         }
-        // ASCII の空白と、ページ番号の桁揃えの figure space だけを落とす。キャプションの番号と名前の
-        // 間の全角空白（U+3000）は書式の一部なので残す（単独の塊で出るので、落とすと比べられない）
-        let text = text.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{2007}');
-        if !text.is_empty() {
-            lines.push(text.to_string());
-        }
+        line.push_str(text);
     }
+    flush(&mut line);
     lines
 }
 
@@ -531,13 +589,6 @@ fn pdf_headings(files: &[(&str, &str)], book: &str) -> Vec<String> {
         "ddq init",
     );
     let docs = repo.join("docs");
-    fs::write(
-        docs.join("capture.typ"),
-        "#show text: t => [#metadata(t.text)<rendered-text>#t]\n\
-         #context [#metadata(query(<rendered-text>).map(m =>\n  \
-         (page: m.location().page(), text: m.value)))<rendered-pages>]\n",
-    )
-    .unwrap();
     for (rel, body) in files {
         let to = docs.join(rel);
         fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -552,30 +603,38 @@ fn pdf_headings(files: &[(&str, &str)], book: &str) -> Vec<String> {
         + text[body..]
             .find("\n\n")
             .expect("chapters: の後に空行がありません");
-    let text = format!("{}{}{}", &text[..start], book.trim_end(), &text[end..]).replacen(
-        "\nformat:\n",
-        "\nkeep-typ: true\ninclude-before-body: capture.typ\nformat:\n",
-        1,
+    let text = add_capture(
+        &docs,
+        format!("{}{}{}", &text[..start], book.trim_end(), &text[end..]),
     );
     fs::write(&yml, text).unwrap();
 
     assert_clean(&ddq(&["pdf", &docs.to_string_lossy()]), "ddq pdf");
-    let lines = pdf_digest(&docs);
-    let is_number = |l: &str| {
-        let n = l.strip_suffix('.').unwrap_or(l);
-        let n = n.strip_prefix("付録 ").unwrap_or(n);
-        !n.is_empty()
-            && n.split('.').enumerate().all(|(i, p)| {
-                p.parse::<u32>().is_ok()
-                    || (i == 0 && p.len() == 1 && p.chars().all(|c| c.is_ascii_uppercase()))
-            })
-    };
-    lines
-        .windows(3)
-        // 目次の項目は題名の後ろにリーダー（「.」）が続く
-        .filter(|w| is_number(&w[0]) && !is_number(&w[1]) && w[2] != ".")
-        .map(|w| format!("{} {}", w[0], w[1]))
+    pdf_digest(&docs)
+        .iter()
+        // 目次の項目は題名の後ろにリーダー（「.」）が続き、ページ番号は次の行に出る
+        .filter(|l| !l.ends_with('.'))
+        .filter_map(|l| split_heading_number(l))
+        .map(|(number, title)| format!("{number} {title}"))
         .collect()
+}
+
+/// 「1.本章X」「2.1節X1」「付録 A付録一」「A.1付録一の節」のような 1 行を、番号と題名に分ける。
+/// 番号で始まらない行（本文・番号なしの見出し）は None
+fn split_heading_number(line: &str) -> Option<(&str, &str)> {
+    if let Some(rest) = line.strip_prefix("付録 ") {
+        let letter = rest.chars().next().filter(char::is_ascii_uppercase)?;
+        let (number, title) = line.split_at("付録 ".len() + letter.len_utf8());
+        return (!title.is_empty()).then_some((number, title));
+    }
+    // 先頭の英大文字 1 つ（付録の節）か数字に、数字と「.」が続くところまでが番号
+    let lead = line.chars().next()?;
+    let tail = line[lead.len_utf8()..]
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .map_or(line.len(), |i| i + lead.len_utf8());
+    let (number, title) = line.split_at(tail);
+    let numbered = lead.is_ascii_digit() || (lead.is_ascii_uppercase() && number.len() > 1);
+    (numbered && !title.is_empty()).then_some((number, title))
 }
 
 /// 前提（1 ファイル = 番号付きの h1 が 1 つ）を外れた書き方でも、PDF の章番号は 2系・3系と同じく
