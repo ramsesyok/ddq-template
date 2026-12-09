@@ -129,7 +129,7 @@ Actions の実行画面で版・配布候補の実行 ID・リリースノート
 
 ```bash
 gh workflow run release-publish.yml --ref main \
-  -f version=4.0.0-beta2 -f run_id="$RUN" -F notes=@release-notes.md
+  -f version=4.0.0-beta3 -f run_id="$RUN" -F notes=@release-notes.md
 ```
 
 公開用ジョブが実行元・版・通常の CI・ZIP と VSIX の SHA-256 を照合する。
@@ -144,7 +144,7 @@ GitHub Actions がそのジョブに発行するトークンでタグとリリ�
 
 ```bash
 set -euo pipefail
-VER=4.0.0-beta2                       # 配る版（template/VERSION と同じ）
+VER=4.0.0-beta3                       # 配る版（template/VERSION と同じ）
 RUN=<実行の番号>                 # 上で選んだ実行
 NOTES=<リリースノートのファイル>
 
