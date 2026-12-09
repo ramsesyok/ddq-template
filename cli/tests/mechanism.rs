@@ -515,6 +515,384 @@ fn html_and_pdf_match_the_golden() {
     }
 }
 
+// ------------------------------------------------------------------------
+//  前提（1 ファイル = 番号付きの h1 が 1 つ）を外れた書き方の章番号（PDF）
+// ------------------------------------------------------------------------
+
+/// 雛形の章立てを `book`（`book:` の下の `chapters:` 以降、字下げ込み）に差し替え、`files` を置いて
+/// ddq pdf を通し、本文の見出しを「番号 題名」で文書の順に返す。目次の項目と番号なしの見出しは返さない。
+/// 描画文字の採取は include-before-body で本文の先頭に置く（原稿に書くと、Quarto がファイル先頭の
+/// h1 をその前に出すので最初の見出しを採れない）
+fn pdf_headings(files: &[(&str, &str)], book: &str) -> Vec<String> {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    assert_clean(
+        &ddq(&["init", &repo.to_string_lossy(), "docs", "--no-render"]),
+        "ddq init",
+    );
+    let docs = repo.join("docs");
+    fs::write(
+        docs.join("capture.typ"),
+        "#show text: t => [#metadata(t.text)<rendered-text>#t]\n\
+         #context [#metadata(query(<rendered-text>).map(m =>\n  \
+         (page: m.location().page(), text: m.value)))<rendered-pages>]\n",
+    )
+    .unwrap();
+    for (rel, body) in files {
+        let to = docs.join(rel);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(to, body).unwrap();
+    }
+
+    let yml = docs.join("_quarto.yml");
+    let text = fs::read_to_string(&yml).unwrap().replace("\r\n", "\n");
+    let start = text.find("  chapters:\n").expect("雛形に chapters: がありません");
+    let body = start + "  chapters:\n".len();
+    let end = body
+        + text[body..]
+            .find("\n\n")
+            .expect("chapters: の後に空行がありません");
+    let text = format!("{}{}{}", &text[..start], book.trim_end(), &text[end..]).replacen(
+        "\nformat:\n",
+        "\nkeep-typ: true\ninclude-before-body: capture.typ\nformat:\n",
+        1,
+    );
+    fs::write(&yml, text).unwrap();
+
+    assert_clean(&ddq(&["pdf", &docs.to_string_lossy()]), "ddq pdf");
+    let lines = pdf_digest(&docs);
+    let is_number = |l: &str| {
+        let n = l.strip_suffix('.').unwrap_or(l);
+        let n = n.strip_prefix("付録 ").unwrap_or(n);
+        !n.is_empty()
+            && n.split('.').enumerate().all(|(i, p)| {
+                p.parse::<u32>().is_ok()
+                    || (i == 0 && p.len() == 1 && p.chars().all(|c| c.is_ascii_uppercase()))
+            })
+    };
+    lines
+        .windows(3)
+        // 目次の項目は題名の後ろにリーダー（「.」）が続く
+        .filter(|w| is_number(&w[0]) && !is_number(&w[1]) && w[2] != ".")
+        .map(|w| format!("{} {}", w[0], w[1]))
+        .collect()
+}
+
+/// 前提（1 ファイル = 番号付きの h1 が 1 つ）を外れた書き方でも、PDF の章番号は 2系・3系と同じく
+/// 見出しの順の通し番号になる（番号なしの見出しは番号を使わない）。4.0.0-beta2 では章ファイルの先頭で Quarto のファイル単位の章番号に合わせ直していたため、
+/// index.qmd に「# 前付けA」「# 前付けB」と書くと、目次の後の最初の章が 3 ではなく 2 に戻った
+#[test]
+fn pdf_chapter_numbers_run_on_across_files() {
+    if !quarto_available() {
+        return;
+    }
+    // 全ケースを通してから比べる（食い違いをまとめて出す）
+    let wrong: Vec<_> = CASES
+        .iter()
+        .filter_map(|(case, files, book, want)| {
+            let got = pdf_headings(files, book);
+            (got != *want).then(|| {
+                format!(
+                    "{case}
+  正解: {want:?}
+  実際: {got:?}"
+                )
+            })
+        })
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "章番号が違う:
+{}",
+        wrong.join(
+            "
+"
+        )
+    );
+}
+
+const BOOK: &str = "  chapters:\n    - index.qmd\n    - x.qmd\n    - y.qmd\n";
+type Case = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+    &'static [&'static str],
+);
+const CASES: &[Case] = &[
+    (
+        "index.qmd に番号付きの h1 が複数",
+        &[
+            ("index.qmd", "# 前付けA\n\n本文。\n\n# 前付けB\n\n本文。\n"),
+            ("x.qmd", "# 本章X\n\n本文。\n"),
+            ("y.qmd", "# 本章Y\n\n本文。\n"),
+        ],
+        BOOK,
+        &["1. 前付けA", "2. 前付けB", "3. 本章X", "4. 本章Y"],
+    ),
+    (
+        "index.qmd の h1 に .unnumbered が無い",
+        &[
+            (
+                "index.qmd",
+                "# 本書について
+
+本文。
+",
+            ),
+            (
+                "x.qmd",
+                "# 本章X
+
+本文。
+
+## 節X1
+
+本文。
+",
+            ),
+            (
+                "y.qmd",
+                "# 本章Y
+
+本文。
+",
+            ),
+        ],
+        BOOK,
+        &["1. 本書について", "2. 本章X", "2.1 節X1", "3. 本章Y"],
+    ),
+    (
+        "index.qmd に見出しが無い",
+        &[
+            (
+                "index.qmd",
+                "前付けの本文だけ。
+",
+            ),
+            (
+                "x.qmd",
+                "# 本章X
+
+本文。
+",
+            ),
+            (
+                "y.qmd",
+                "# 本章Y
+
+本文。
+",
+            ),
+        ],
+        BOOK,
+        &["1. 本章X", "2. 本章Y"],
+    ),
+    (
+        "本文の章ファイルに番号付きの h1 が複数",
+        &[
+            (
+                "index.qmd",
+                "# 本書について {.unnumbered}
+
+本文。
+",
+            ),
+            (
+                "x.qmd",
+                "# 本章X
+
+本文。
+
+## 節X1
+
+本文。
+
+# 本章X2
+
+本文。
+
+## 節X2-1
+
+本文。
+",
+            ),
+            (
+                "y.qmd",
+                "# 本章Y
+
+本文。
+",
+            ),
+        ],
+        BOOK,
+        &["1. 本章X", "1.1 節X1", "2. 本章X2", "2.1 節X2-1", "3. 本章Y"],
+    ),
+    (
+        "途中の章ファイルの h1 が .unnumbered",
+        &[
+            (
+                "index.qmd",
+                "# 本書について {.unnumbered}
+
+本文。
+",
+            ),
+            (
+                "x.qmd",
+                "# 本章X
+
+本文。
+",
+            ),
+            (
+                "m.qmd",
+                "# 補足 {.unnumbered}
+
+本文。
+
+## 補足の節
+
+本文。
+",
+            ),
+            (
+                "y.qmd",
+                "# 本章Y
+
+本文。
+",
+            ),
+        ],
+        "  chapters:
+    - index.qmd
+    - x.qmd
+    - m.qmd
+    - y.qmd
+",
+        &["1. 本章X", "2. 本章Y"],
+    ),
+    (
+        "章ファイルに h1 が無い（## から始まる）",
+        &[
+            (
+                "index.qmd",
+                "# 本書について {.unnumbered}
+
+本文。
+",
+            ),
+            (
+                "x.qmd",
+                "# 本章X
+
+本文。
+",
+            ),
+            (
+                "n.qmd",
+                "## 節だけの章
+
+本文。
+",
+            ),
+            (
+                "y.qmd",
+                "# 本章Y
+
+本文。
+",
+            ),
+        ],
+        "  chapters:
+    - index.qmd
+    - x.qmd
+    - n.qmd
+    - y.qmd
+",
+        // Quarto は章ファイルの先頭見出しを h1 に上げる
+        &["1. 本章X", "2. 節だけの章", "3. 本章Y"],
+    ),
+    (
+        "部と付録の中に番号付きの h1 が複数",
+        &[
+            (
+                "index.qmd",
+                "# 本書について {.unnumbered}
+
+本文。
+",
+            ),
+            (
+                "part.qmd",
+                "# 第I部
+
+部の本文。
+",
+            ),
+            (
+                "x.qmd",
+                "# 本章X
+
+本文。
+
+# 本章X2
+
+本文。
+",
+            ),
+            (
+                "y.qmd",
+                "# 本章Y
+
+本文。
+",
+            ),
+            (
+                "app1.qmd",
+                "# 付録一
+
+本文。
+
+## 付録一の節
+
+本文。
+
+# 付録一の二
+
+本文。
+",
+            ),
+            (
+                "app2.qmd",
+                "# 付録二
+
+本文。
+",
+            ),
+        ],
+        "  chapters:
+    - index.qmd
+    - part: part.qmd
+      chapters:
+        - x.qmd
+    - y.qmd
+  appendices:
+    - app1.qmd
+    - app2.qmd
+",
+        // 部の扉は番号なし。付録も h1 ごとに A, B, C と続く
+        &[
+            "1. 本章X",
+            "2. 本章X2",
+            "3. 本章Y",
+            "付録 A 付録一",
+            "A.1 付録一の節",
+            "付録 B 付録一の二",
+            "付録 C 付録二",
+        ],
+    ),
+];
+
 #[test]
 fn html_digest_reads_attributes_and_nesting() {
     let html = r#"<main><h2 data-number="1.1"><span>1.1</span> 見出し</h2>

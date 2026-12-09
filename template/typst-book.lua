@@ -1,7 +1,11 @@
 -- The built-in orange-book filter is selected only for plain typst in a
 -- book. The DDQ format uses the same Quarto file metadata and keeps its
 -- own page rules. The appendix divider precedes the first appendix file.
-local chapter
+--
+-- 章番号は Typst の見出しカウンタにそのまま数えさせる（2系・3系と同じ通し番号）。
+-- 章ファイルの先頭で Quarto の bookItemNumber に合わせ直してはいけない。Quarto は
+-- 1ファイル=1章で数えるので、1ファイルに h1 が複数ある（例: index.qmd の前付けに
+-- 「# 前付けA」「# 前付けB」「# 前付けC」）と次の章が「2.」に戻り、番号が重複する。
 local function heading(el)
   local metadata = quarto.doc.file_metadata()
   local file = metadata and metadata.file
@@ -9,13 +13,6 @@ local function heading(el)
   if file.bookItemType == "appendix" then
     local numbered = tostring(PANDOC_WRITER_OPTIONS.number_sections == true)
     return pandoc.RawBlock("typst", '#show: appendices.with("付録", numbered: ' .. numbered .. ')')
-  end
-  if file.bookItemType == "chapter" and file.bookItemFile ~= chapter then
-    chapter = file.bookItemFile
-    local number = file.bookItemNumber
-    if number and not el.classes:includes("unnumbered") then
-      return { pandoc.RawBlock("typst", "#counter(heading).update(" .. (number - 1) .. ")"), el }
-    end
   end
 end
 
