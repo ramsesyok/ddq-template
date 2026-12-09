@@ -1,6 +1,6 @@
 # 第三者のソフトウェアとライセンス（THIRD-PARTY-NOTICES）
 
-<!-- ddq-third-party inputs: cli/Cargo.lock=4a4bdb72485891076206eba816eeea44a75f9f13 template/vendor/mermaid.min.js=49b4f9d317dd70aa5685cca4f6225239013d7909 cli/tools/mermaid-bundle/package-lock.json=84565aa329fb91a7531d0d17eb756a53b262c4a5 cli/tools/mermaid-bundle/bundled.json=86bf789646c5a61b9ca8478cd6324fa540836176 extensions/ddq-template/package-lock.json=fc7cc7a66b3487c165a9f5584d6744458ba3acc8 -->
+<!-- ddq-third-party inputs: cli/Cargo.lock=4a4bdb72485891076206eba816eeea44a75f9f13 template/vendor/mermaid.min.js=49b4f9d317dd70aa5685cca4f6225239013d7909 cli/tools/mermaid-bundle/package-lock.json=84565aa329fb91a7531d0d17eb756a53b262c4a5 cli/tools/mermaid-bundle/bundled.json=86bf789646c5a61b9ca8478cd6324fa540836176 extensions/ddq-template/package-lock.json=2c06de133d515935a34485386aa25470ab3c7842 -->
 <!-- 生成物。手で直さない（python cli/tools/third_party.py で作り直す） -->
 
 この配布物（quarto-template）の ddq 本体とテンプレートは MIT ライセンスである（同梱の LICENSE）。
